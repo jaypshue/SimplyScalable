@@ -8,6 +8,6 @@ namespace SimplyScalable.Workspace.Interfaces
 {
     public interface IWorkspaceLoader
     {
-        Task<WorkspaceType> LoadAsync(string folder);
+        Models.Workspace Load(string folder);
     }
 }

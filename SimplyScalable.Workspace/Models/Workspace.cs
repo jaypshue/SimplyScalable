@@ -1,10 +1,8 @@
 ﻿
 namespace SimplyScalable.Workspace.Models
 {
-    public class WorkspaceType
+    public class Workspace
     {
-        public string Name { get; init; } = "";
-
         public string RootFolder { get; init; } = "";
 
         public string? SolutionFile { get; init; }

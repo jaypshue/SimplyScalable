@@ -1,7 +1,424 @@
-﻿@page "/"
+@page "/"
+@rendermode InteractiveServer
 
-<PageTitle>Home</PageTitle>
+@using SimplyScalable.Workspace.Services
+@using SimplyScalable.Workspace.Models
+@using System.IO
 
-<h1>Hello, world!</h1>
+<div class="container-fluid py-5">
+    <header class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0">SimplyScalable Workbench</h1>
+            <div class="small text-muted">Your development dashboard</div>
+        </div>
+        <div>
+            <button class="btn btn-outline-secondary btn-sm" @onclick="() => showSettings = true">Settings</button>
+        </div>
+    </header>
+    @* Settings modal implemented with Blazor state (no Bootstrap JS) *@
+    @if (showSettings)
+    {
+        <div class="modal d-block" tabindex="-1" role="dialog" aria-labelledby="settingsModalLabel" aria-modal="true">
+            <div class="modal-dialog modal-dialog-centered modal-lg" @onclick:stopPropagation>
+                <div class="modal-content">
+                    <div class="modal-header border-bottom pb-2">
+                        <div>
+                            <h4 class="modal-title h5 mb-0" id="settingsModalLabel">Settings</h4>
+                            <div class="small text-muted">Application preferences</div>
+                        </div>
+                        <button type="button" class="btn-close" aria-label="Close" @onclick="CloseSettings"></button>
+                    </div>
+                    <div class="modal-body py-4">
+                        <section class="mb-4">
+                            <h6 class="mb-2 fw-semibold">Workspace</h6>
+                            <p class="small text-muted mb-2">Controls for workspace selection and behavior (placeholder).</p>
+                            <div class="input-group mb-2">
+                                <input class="form-control" placeholder="Default workspace path" disabled />
+                            </div>
+                        </section>
 
-Welcome to your new app.
+                        <section class="mb-4">
+                            <h6 class="mb-2 fw-semibold">AI</h6>
+                            <p class="small text-muted mb-2">AI-related preferences (placeholder)</p>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="aiEnabled" />
+                                <label class="form-check-label small" for="aiEnabled">Enable AI-assisted suggestions</label>
+                            </div>
+                        </section>
+
+                        <section class="mb-0">
+                            <h6 class="mb-2 fw-semibold">Appearance</h6>
+                            <p class="small text-muted mb-2">Theme preferences (placeholder)</p>
+                            <div class="d-flex gap-2">
+                                <select class="form-select w-auto" aria-label="Appearance selection">
+                                    <option>System (default)</option>
+                                    <option>Dark</option>
+                                    <option>Light</option>
+                                </select>
+                            </div>
+                        </section>
+                    </div>
+                    <div class="modal-footer border-top pt-3">
+                        <div class="me-auto small text-muted">Changes are not persisted yet</div>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-secondary" @onclick="CloseSettings">Cancel</button>
+                            <button type="button" class="btn btn-primary" @onclick="CloseSettings">Save</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="modal-backdrop fade show" @onclick="CloseSettings"></div>
+    }
+
+    <div class="mb-4">
+        <div class="d-flex justify-content-between align-items-center gap-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="fs-3">🤖</div>
+                <div>
+                    <div class="fw-semibold">InterviewAssistant</div>
+                    <div class="text-muted small">Resume your development session.</div>
+                </div>
+            </div>
+
+    @* loadError alert moved to appear directly above the Open workspace card when applicable *@
+            <div class="d-none d-md-block text-muted small">Tip: Keep your CURRENT_STATE.md updated to preserve context.</div>
+        </div>
+    </div>
+
+    @* Four application states: 0 no workspace loaded, 1 loaded+missing state file, 2 initialized but empty, 3 populated *@
+
+    @if (workspace is null)
+    {
+        @if (!string.IsNullOrEmpty(loadError))
+        {
+            <div class="row justify-content-center mb-2">
+                <div class="col-12 col-md-10 col-lg-8">
+                    <div class="alert alert-warning py-2 px-3 d-flex align-items-start justify-content-between mb-0" role="alert" style="max-height:3.2rem; overflow:hidden;">
+                        <div>
+                            <div class="small fw-semibold">Unable to load workspace.</div>
+                            <code class="d-block small text-break text-muted" style="max-width:100%;">@(workspace?.RootFolder ?? folderPath)</code>
+                        </div>
+                        <button type="button" class="btn-close ms-3" aria-label="Close" @onclick="() => loadError = null"></button>
+                    </div>
+                </div>
+            </div>
+        }
+        <div class="row justify-content-center mb-5">
+            <div class="col-12 col-md-10 col-lg-8">
+                <div class="card rounded-4 shadow-lg p-4">
+                    <div class="row g-3 align-items-center">
+                        <div class="col-12 col-md">
+                            <label for="folderInput" class="form-label small text-muted mb-1">Open workspace</label>
+                            <input id="folderInput" class="form-control form-control-lg" @bind="folderPath" placeholder="Enter folder or solution path" />
+                            <div class="text-muted small mt-2">Paste a folder or solution path and click Load Workspace.</div>
+                        </div>
+                        <div class="col-12 col-md-auto d-flex gap-2">
+                            <button class="btn btn-outline-secondary" disabled>Browse...</button>
+                            <button class="btn btn-primary" @onclick="LoadWorkspace">Load Workspace</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    else if (!stateFileExists)
+    {
+        <div class="row justify-content-center mb-4">
+            <div class="col-12 col-md-10 col-lg-8">
+                <div class="card rounded-4 shadow-sm p-4 border-start border-4 border-info">
+                    <div class="d-flex gap-3">
+                        <div class="fs-2 text-info">ℹ️</div>
+                        <div>
+                            <h3 class="h6 mb-2">Workspace not initialized</h3>
+                            <p class="text-muted mb-2">Create CURRENT_STATE.md to capture your working context and resume quickly.</p>
+                            <button class="btn btn-primary" @onclick="CreateCurrentState">Initialize workspace</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    else if (!WorkspaceHasMeaningfulState())
+    {
+        <div class="row justify-content-center mb-4">
+            <div class="col-12 col-md-10 col-lg-8">
+                <div class="card rounded-4 shadow-sm p-4 border-start border-4 border-success">
+                    <div class="d-flex gap-3">
+                        <div class="fs-2 text-success">✔️</div>
+                        <div>
+                            <h3 class="h6 mb-2">Workspace initialized — ready to document</h3>
+                            <p class="text-muted mb-2">CURRENT_STATE.md exists. Open it and add Current Goal, Current Task, and Next Step.</p>
+                            @if (GetStateFileUri() is string uri)
+                            {
+                                <a class="btn btn-primary" target="_blank" href="@uri">Open CURRENT_STATE.md</a>
+                            }
+                            else
+                            {
+                                <button class="btn btn-primary" disabled>Open CURRENT_STATE.md</button>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="row g-4 mb-4">
+            <div class="col-12 col-lg-8">
+                <div class="card rounded-4 shadow-lg p-5 h-100">
+                    <h2 class="h3 mb-3">CURRENT GOAL</h2>
+                    <div class="fs-4 lh-lg">@((MarkupString)HtmlEncodeAndPreserveLines(workspaceState?.Goal ?? string.Empty))</div>
+                </div>
+            </div>
+
+            <div class="col-12 col-lg-4">
+                <div class="card rounded-4 shadow-sm p-4 h-100">
+                    <h5 class="mb-3">Workspace Summary</h5>
+                    <div class="text-muted small">Solution</div>
+                    <div class="fw-semibold mb-2">@(workspace?.SolutionFile is null ? "—" : Path.GetFileName(workspace.SolutionFile))</div>
+                    <div class="text-muted small">Projects</div>
+                    <div class="fw-semibold mb-2">@((workspace?.Projects?.Count) ?? 0)</div>
+                    <div class="text-muted small">CURRENT_STATE</div>
+                    <div class="fw-semibold">@(stateFileExists ? "Present" : "Missing")</div>
+                    <div class="text-muted small mt-3">Workspace Path</div>
+                    <div class="text-truncate">@workspace?.RootFolder</div>
+                </div>
+            </div>
+
+            <div class="col-12 col-md-6">
+                <div class="card rounded-3 shadow-sm p-4 h-100">
+                    <h6 class="text-muted mb-2">CURRENT TASK</h6>
+                    <div class="fs-5">@((MarkupString)HtmlEncodeAndPreserveLines(workspaceState?.CurrentTask ?? string.Empty))</div>
+                </div>
+            </div>
+
+            <div class="col-12 col-md-6">
+                <div class="card rounded-3 shadow-sm p-4 h-100">
+                    <h6 class="text-muted mb-2">NEXT STEP</h6>
+                    <div class="fs-5">@((MarkupString)HtmlEncodeAndPreserveLines(workspaceState?.NextStep ?? string.Empty))</div>
+                </div>
+            </div>
+        </div>
+    }
+
+</div>
+
+@code {
+    private string folderPath = string.Empty;
+    private Workspace? workspace;
+    private WorkspaceState? workspaceState;
+    private bool stateFileExists;
+    private string? loadError;
+    private bool showSettings;
+
+    private void CloseSettings()
+    {
+        showSettings = false;
+    }
+
+    private bool WorkspaceHasMeaningfulState()
+    {
+        if (workspaceState is null)
+            return false;
+
+        // Consider content meaningful when at least one primary section is non-empty.
+        return !string.IsNullOrWhiteSpace(workspaceState.Goal)
+            || !string.IsNullOrWhiteSpace(workspaceState.CurrentTask)
+            || !string.IsNullOrWhiteSpace(workspaceState.NextStep);
+    }
+
+    private string? GetStateFileUri()
+    {
+        try
+        {
+            string? root = workspace?.RootFolder;
+            if (string.IsNullOrEmpty(root))
+                return null;
+
+            var statePath = Path.Combine(root, "docs", "CURRENT_STATE.md");
+            if (!File.Exists(statePath))
+                return null;
+
+            return new Uri(statePath).AbsoluteUri;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private void LoadWorkspace()
+    {
+        loadError = null;
+        workspace = null;
+        workspaceState = null;
+        stateFileExists = false;
+
+        try
+        {
+            var loader = new WorkspaceLoader();
+
+            if (string.IsNullOrWhiteSpace(folderPath))
+            {
+                loadError = "Please enter a folder or file path to load.";
+                return;
+            }
+
+            var result = loader.Load(folderPath);
+            workspace = result;
+            loadError = null;
+
+            try
+            {
+                var docsPath = Path.Combine(workspace.RootFolder, "docs");
+                var statePath = Path.Combine(docsPath, "CURRENT_STATE.md");
+                stateFileExists = File.Exists(statePath);
+
+                if (stateFileExists)
+                {
+                    var stateLoader = new WorkspaceStateLoader();
+                    workspaceState = stateLoader.Load(workspace.RootFolder);
+                }
+                else
+                {
+                    workspaceState = null;
+                }
+            }
+            catch (Exception ex)
+            {
+                workspaceState = null;
+                stateFileExists = false;
+                loadError = ex.Message;
+            }
+        }
+        catch (Exception ex)
+        {
+            workspace = null;
+            workspaceState = null;
+            stateFileExists = false;
+            loadError = ex.Message;
+        }
+    }
+
+    private string GetRelativePathDisplay(string projectFullPath)
+    {
+        if (workspace is null || string.IsNullOrEmpty(workspace.RootFolder))
+            return Path.GetFileName(projectFullPath) ?? string.Empty;
+
+        try
+        {
+            var rel = Path.GetRelativePath(workspace.RootFolder, projectFullPath);
+            return rel.Replace("\\", "/");
+        }
+        catch
+        {
+            return Path.GetFileName(projectFullPath) ?? string.Empty;
+        }
+    }
+
+    private static string HtmlEncodeAndPreserveLines(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return string.Empty;
+
+        var encoded = System.Net.WebUtility.HtmlEncode(text);
+        return encoded.Replace("\r\n", "<br />").Replace("\n", "<br />");
+    }
+
+    private void CreateCurrentState()
+    {
+        string? root = null;
+        if (workspace is not null)
+            root = workspace.RootFolder;
+        else if (!string.IsNullOrWhiteSpace(folderPath))
+        {
+            if (Directory.Exists(folderPath))
+                root = Path.GetFullPath(folderPath);
+            else if (File.Exists(folderPath))
+                root = Path.GetDirectoryName(Path.GetFullPath(folderPath));
+        }
+
+        if (string.IsNullOrEmpty(root))
+        {
+            loadError = "Cannot determine workspace root to create CURRENT_STATE.md.";
+            return;
+        }
+
+        try
+        {
+            var docsPath = Path.Combine(root, "docs");
+            Directory.CreateDirectory(docsPath);
+
+            var statePath = Path.Combine(docsPath, "CURRENT_STATE.md");
+
+            var template = @"# Goal
+
+Describe the current project goal.
+
+# Current Task
+
+What are you actively working on?
+
+# Progress
+
+Describe your current progress.
+
+# Decisions
+
+Important architectural or implementation decisions.
+
+# Next Step
+
+The very next thing to do when returning.
+
+# Open Questions
+
+Questions that still need answers.
+";
+
+            File.WriteAllText(statePath, template);
+
+            stateFileExists = true;
+            var stateLoader = new WorkspaceStateLoader();
+            workspaceState = stateLoader.Load(root);
+
+            loadError = null;
+        }
+        catch (Exception ex)
+        {
+            loadError = ex.Message;
+        }
+    }
+
+    private bool CanShowCreateCurrentState
+    {
+        get
+        {
+            string? root = workspace?.RootFolder;
+
+            if (string.IsNullOrEmpty(root))
+            {
+                if (string.IsNullOrWhiteSpace(folderPath))
+                    return false;
+
+                if (Directory.Exists(folderPath))
+                {
+                    root = Path.GetFullPath(folderPath);
+                }
+                else if (File.Exists(folderPath))
+                {
+                    root = Path.GetDirectoryName(Path.GetFullPath(folderPath));
+                }
+            }
+
+            if (string.IsNullOrEmpty(root))
+                return false;
+
+            var statePath = Path.Combine(root, "docs", "CURRENT_STATE.md");
+            return !File.Exists(statePath);
+        }
+    }
+
+}
